@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # Python ML Backend
+  backend:
+    build:
+      context: .
+      target: python-backend
+    container_name: delby-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_PATH=/app/outputs/best.pt
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./python:/app/python
+      - ./outputs:/app/outputs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Frontend Development Server
+  frontend:
+    build:
+      context: ./product-110196
+      dockerfile: ../docker/Dockerfile.frontend
+    container_name: delby-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+      - VITE_WS_URL=ws://localhost:8000
+    volumes:
+      - ./product-110196:/app
+      - /app/node_modules
+    command: npm run dev
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  # Production (Nginx + Backend)
+  production:
+    build:
+      context: .
+      target: production
+    container_name: delby-production
+    ports:
+      - "80:80"
+      - "8001:8000"
+    environment:
+      - MODEL_PATH=/app/python/outputs/best.pt
+    volumes:
+      - ./outputs:/app/python/outputs
+    restart: unless-stopped
+    profiles:
+      - production
+
+volumes:
+  outputs:
+    driver: local
